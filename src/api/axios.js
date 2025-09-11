@@ -1,37 +1,30 @@
-/*import axios from "axios";
-
-const api = axios.create({
-  baseURL: "http://localhost:3099/api", // CORRIGIDO
-  headers: {
-    "Content-Type": "application/json"
-  }
-});
-
-export default api;*/
-
 import axios from "axios";
 
-// Base URL usando variável de ambiente ou fallback
-const BASE_URL = process.env.REACT_APP_API_BASE_URL;
+const BASE_URL = process.env.REACT_APP_API_BASE_URL || "http://localhost:3099/api";
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000, // Timeout de 15 segundos
+  timeout: 15000, // 15 segundos
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Interceptor para requisições
+// Adiciona token de autenticação (se existir) no header Authorization
 api.interceptors.request.use(
   (config) => {
-    console.log(`🔄 Fazendo requisição: ${config.method.toUpperCase()} ${config.baseURL}${config.url}`);
+    const token = localStorage.getItem("token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    console.log(`🔄 Requisição: ${config.method.toUpperCase()} ${config.baseURL}${config.url}`);
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Interceptor para respostas - tratamento global de erros
+// Tratamento global de respostas e erros
 api.interceptors.response.use(
   (response) => {
     console.log(`✅ Resposta recebida de: ${response.config.url}`, response.data);
@@ -48,11 +41,13 @@ api.interceptors.response.use(
       return Promise.reject(new Error("Erro de rede. Verifique sua conexão com a internet."));
     }
 
-    switch (error.response.status) {
-      case 404:
-        return Promise.reject(new Error("Endpoint não encontrado. Verifique se o servidor está rodando."));
+    const { status } = error.response;
+
+    switch (status) {
       case 401:
         return Promise.reject(new Error("Não autorizado. Verifique suas credenciais."));
+      case 404:
+        return Promise.reject(new Error("Endpoint não encontrado. Verifique se o servidor está rodando."));
       case 500:
         return Promise.reject(new Error("Erro interno do servidor. Tente novamente mais tarde."));
       default:

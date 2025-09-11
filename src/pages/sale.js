@@ -7,7 +7,9 @@ import Footer from "../components/Footer";
 function Sale() {
   const [sales, setSales] = useState([]);
   const [customer, setCustomer] = useState("");
-  const [orderItems, setOrderItems] = useState([{ item: "", qtd: 1, price: "" }]);
+  const [orderItems, setOrderItems] = useState([
+    { item: "", qtd: 1, price: "" },
+  ]);
   const [paid, setPaid] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("pix");
   const [loading, setLoading] = useState(false);
@@ -18,9 +20,17 @@ function Sale() {
     try {
       setError("");
       const res = await api.get("/sales");
-      setSales(res.data);
+
+      // Garante que sales seja sempre um array
+      if (Array.isArray(res.data)) {
+        setSales(res.data);
+      } else {
+        setSales([]);
+        setError("Resposta inesperada do servidor: esperado array de vendas.");
+      }
     } catch (err) {
-      const errorMessage = err.response?.data?.error || err.message || "Erro ao buscar vendas";
+      const errorMessage =
+        err.response?.data?.error || err.message || "Erro ao buscar vendas";
       setError(errorMessage);
     }
   };
@@ -30,13 +40,26 @@ function Sale() {
   }, []);
 
   const addOrderItem = () => {
-    setOrderItems([...orderItems, { item: "", qtd: 1, price: "" }]);
+    setOrderItems((prevItems) => [
+      ...prevItems,
+      { item: "", qtd: 1, price: "" },
+    ]);
   };
 
   const updateOrderItem = (index, field, value) => {
-    const newItems = [...orderItems];
-    newItems[index][field] = field === "qtd" || field === "price" ? Number(value) : value;
-    setOrderItems(newItems);
+    setOrderItems((prevItems) => {
+      const newItems = [...prevItems];
+      newItems[index][field] =
+        field === "qtd" || field === "price" ? Number(value) : value;
+      return newItems;
+    });
+  };
+
+  const clearForm = () => {
+    setCustomer("");
+    setOrderItems([{ item: "", qtd: 1, price: "" }]);
+    setPaid(false);
+    setPaymentMethod("pix");
   };
 
   const handleSubmit = async (e) => {
@@ -50,21 +73,24 @@ function Sale() {
         order_items: orderItems,
         paid,
         payment_method: paymentMethod,
-        userId: 1, // ajustar conforme login/autenticação
+        userId: 1, // Ajuste conforme sua autenticação
       };
 
       const res = await api.post("/sales", payload);
-      setSales((prev) => [...prev, res.data]);
 
-      // Limpar form
-      setCustomer("");
-      setOrderItems([{ item: "", qtd: 1, price: "" }]);
-      setPaid(false);
-      setPaymentMethod("pix");
+      // Atualiza lista de vendas de forma segura
+      setSales((prev) =>
+        Array.isArray(prev) ? [...prev, res.data] : [res.data]
+      );
 
+      // Limpa o formulário para novo pedido
+      clearForm();
+
+      // Opcional: refaz a busca para garantir dados sincronizados
       await fetchSales();
     } catch (err) {
-      const errorMessage = err.response?.data?.error || err.message || "Erro ao criar venda";
+      const errorMessage =
+        err.response?.data?.error || err.message || "Erro ao criar venda";
       setError(errorMessage);
     } finally {
       setLoading(false);
@@ -78,7 +104,9 @@ function Sale() {
       {error && (
         <div className="error-message">
           ⚠️ {error}
-          <button onClick={() => setError("")} className="close-error">×</button>
+          <button onClick={() => setError("")} className="close-error">
+            ×
+          </button>
         </div>
       )}
 
@@ -117,12 +145,16 @@ function Sale() {
                 step="0.01"
                 placeholder="Preço"
                 value={item.price}
-                onChange={(e) => updateOrderItem(index, "price", e.target.value)}
+                onChange={(e) =>
+                  updateOrderItem(index, "price", e.target.value)
+                }
                 required
               />
             </div>
           ))}
-          <button type="button" onClick={addOrderItem}>+ Adicionar item</button>
+          <button type="button" onClick={addOrderItem} disabled={loading}>
+            + Adicionar item
+          </button>
 
           <label>
             Método de Pagamento:
@@ -170,16 +202,17 @@ function Sale() {
                 </tr>
               </thead>
               <tbody>
-                {sales.map((sale) => (
-                  <tr key={sale.id}>
-                    <td>{sale.order_code}</td>
-                    <td>{sale.customer}</td>
-                    <td>R$ {sale.total_payable}</td>
-                    <td>{sale.paid ? "✅" : "❌"}</td>
-                    <td>{sale.payment_method}</td>
-                    <td>{new Date(sale.date).toLocaleString()}</td>
-                  </tr>
-                ))}
+                {Array.isArray(sales) &&
+                  sales.map((sale) => (
+                    <tr key={sale.id}>
+                      <td>{sale.order_code}</td>
+                      <td>{sale.customer}</td>
+                      <td>R$ {sale.total_payable}</td>
+                      <td>{sale.paid ? "✅" : "❌"}</td>
+                      <td>{sale.payment_method}</td>
+                      <td>{new Date(sale.date).toLocaleString()}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           )}
